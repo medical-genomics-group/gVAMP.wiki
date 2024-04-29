@@ -262,7 +262,7 @@ time mpirun -np 2 $vloc/main_real.exe --bed-file-test  ${bed_file_loc}/${bed_nam
 ```
 
 
-## 5. Running gVAMP on the DNAnexus platform using Docker
+## 6. Running gVAMP on the DNAnexus platform using Docker
 
 First, clone the repository to the local workspace:
 ```
