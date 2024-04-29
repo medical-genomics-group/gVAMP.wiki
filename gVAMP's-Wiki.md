@@ -7,6 +7,7 @@ In this Wiki page we give a short tutorial on:
 **3. inferring effect in the Bayesian linear model** <br />
 **4. calculation of marker p-values using Leave-on-out (LOO) or Leave-One-Chromosome-Out (LOCO) method** <br />
 **5. obtaining out-of-sample prediction accuracy** <br />
+**6. Running gVAMP on the DNAnexus platform using Docker** <br />
 
 ## 0. About gVAMP: Inference under Bayesian Linear model with Spike-and-Slab mixture of Gaussians prior
 
@@ -259,3 +260,78 @@ time mpirun -np 2 $vloc/main_real.exe --bed-file-test  ${bed_file_loc}/${bed_nam
                                 --estimate-file {absolute path to .bin estimate file} \
                                 --run-mode test
 ```
+
+
+## 5. Running gVAMP on the DNAnexus platform using Docker
+
+First, clone the repository to the local workspace:
+```
+git clone https://github.com/medical-genomics-group/gVAMP.git
+```
+Change the working directory:
+```
+cd gVAMP
+```
+Modify ``run_gvamp.sh`` script (see below for more detailed explanation) and set paths to your data. In the run time, the data directory can be mounted to a specific location in the container.
+
+Then, build docker image:
+```
+docker build -t gvamp 
+```
+Finnaly, run docker application in detached mode (``-d``). ``-v`` allows mounting local data to your container. Note, that you can specify arbitrary mounted directory instead of ``/home/mnt``, but this has to be consistent with the paths specified in ``run_gvamp.sh``.
+```
+docker run -d -v {local data directory}:/home/mnt gvamp:latest
+```
+By default, the output logs will show in ``{local data directory}/output/gvamp.log``.
+
+
+Here is a Dockerfile declaration that can be used for running gVAMP on the DNAnexus:
+
+```
+FROM ubuntu
+RUN ln -snf /usr/share/zoneinfo/Europe/London /etc/localtime && echo Europe/London > /etc/timezone && \
+    apt-get update --yes && \ 
+    apt-get install build-essential --yes --no-install-recommends && \
+    apt install mpich --yes --no-install-recommends && \
+    apt install libboost-all-dev --yes --no-install-recommends && \
+    apt install git-all --yes --no-install-recommends
+RUN git clone https://github.com/medical-genomics-group/gVAMP.git
+RUN mpic++ ./gVAMP/main_real.cpp ./gVAMP/vamp.cpp ./gVAMP/utilities.cpp ./gVAMP/data.cpp ./gVAMP/options.cpp -march=native -DMANVECT -Ofast -g -fopenmp -lstdc++fs -D_GLIBCXX_DEBUG -o  ./gVAMP/main_real.exe
+COPY run_gvamp.sh /gVAMP/run_gvamp.sh
+WORKDIR /gVAMP
+CMD sh run_gvamp.sh
+```
+
+where run_gvamp.sh contains:
+
+```
+# Set data directory
+DATA_DIR=/home/mnt
+OUT_DIR=/home/mnt/output
+
+# Create output folder in data directory.
+mkdir ${OUT_DIR}
+
+# Set parallelization according to available CPU resources
+NUM_MPI_WORKERS=...
+NUM_OMP_THREADS=...
+
+export OMP_NUM_THREADS=${NUM_OMP_THREADS}
+mpirun -np ${NUM_MPI_WORKERS} --allow-run-as-root main_real.exe \
+	--model linear \
+	--run-mode infere \
+	--bim-file ${DATA_DIR}/... \
+	--bed-file ${DATA_DIR}/... \
+	--phen-files ${DATA_DIR}/... \
+	--N ... \
+	--Mt ... \
+	--out-dir ${OUT_DIR}/ \
+	--out-name ... \
+	--iterations ... \
+	--num-mix-comp ... \
+	--probs ... \
+	--vars ... \
+	--rho ... \
+> ${OUT_DIR}/gvamp.log
+```
+
